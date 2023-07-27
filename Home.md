@@ -1,36 +1,30 @@
-	<hz:hazelcast id="hazelcastInstance">
-		<hz:config>
-			<hz:group name="AODB_HZGroup" password="password123" />
-			<hz:management-center enabled="true" url="http://localhost:8088/mancenter" update-interval="10"/>
-			<hz:properties>
-				<hz:property name="hazelcast.merge.first.run.delay.seconds">300</hz:property>
-				<hz:property name="hazelcast.merge.next.run.delay.seconds">120</hz:property>
-				<hz:property name="hazelcast.logging.type">slf4j</hz:property>
-				<!-- <hz:property name="hazelcast.rest.enabled">true</hz:property> -->
-			</hz:properties>
-			<hz:network port="${hazelcast.port}" port-auto-increment="true">
-				<hz:join>
-					<hz:multicast enabled="false" multicast-group="224.2.2.3" multicast-port="54327" />
-						<hz:tcp-ip enabled="true">
-							<hz:members>${hazelcast.servers}</hz:members>
-						</hz:tcp-ip>
-				</hz:join>
-			</hz:network>
-			<hz:map name="legs"
-				backup-count="2"
-	            read-backup-data="true"
-	            max-size="50000"
-	            max-size-policy="PER_NODE"
-	            eviction-policy="LRU"
-	            time-to-live-seconds = "346000">
-	            <hz:indexes>
-					<hz:index ordered="true" attribute="flightNumber"></hz:index>
-					<hz:index ordered="true" attribute="scheduledLocalDepartureDate"></hz:index>
-					<hz:index ordered="true" attribute="scheduledDepartureAirport"></hz:index>
-					<hz:index ordered="true" attribute="scheduledArrivalAirport"></hz:index>
-				</hz:indexes>
-	            <hz:merge-policy>com.hazelcast.map.merge.LatestUpdateMapMergePolicy</hz:merge-policy>
-	         </hz:map>
-	         <hz:map name="flights" time-to-live-seconds="100000" />
-		</hz:config>
-	</hz:hazelcast>
+	@SuppressWarnings({ "rawtypes" })
+	@Override
+	public List<?> findByDTOType(ExportKey key, ExportRequest request) throws AODBException {
+
+		log.debug("Entering findByDTOType(key={}, exportRequest={})", key, request);
+
+		Predicate predicate = createPredicated(request);
+
+		IMap<Long, LegDTO> map = hzInstance.getMap("legs");
+
+		Collection<LegDTO> legs = map.values(predicate);
+
+		ArrayList<LegDTO> legList = new ArrayList<>(legs);
+
+		Collections.sort(legList, ascendingComparator);
+
+		if (key.equals(ExportKey.LEG)) {
+			return legList;
+		} else if (key.equals(ExportKey.FUEL)) {
+			return findLegFuels(legList);
+		} else if (key.equals(ExportKey.PAX)) {
+			return findLegPassengers(legList);
+		} else if (key.equals(ExportKey.PLANNED_FUEL)) {
+			return findLegPlannedFuels(legList);
+		} else if (key.equals(ExportKey.PURELEG)) {
+			return legList;
+		} else {
+			throw new AODBException(AODBError.INVALID_ATTEMPT);
+		}
+	}
